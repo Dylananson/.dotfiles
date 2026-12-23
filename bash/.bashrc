@@ -151,7 +151,7 @@ unset __conda_setup
 export DOTBARE_DIR=$HOME/.dotfiles/.git
 export DOTBARE_TREE=$HOME/.dotfiles
 export EDITOR="nvim"
-source ~/.dotbare/dotbare.plugin.bash
+[ -f ~/.dotbare/dotbare.plugin.bash ] && source ~/.dotbare/dotbare.plugin.bash
 
 #fzf
 export FZF_DEFAULT_COMMAND='find .'
@@ -165,6 +165,11 @@ export PATH=$PATH:$HOME/dotnet
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
-. "$HOME/.cargo/env"
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
-. "$HOME/.local/share/../bin/env"
+[ -f "$HOME/.local/bin/env" ] && . "$HOME/.local/bin/env"
+export PATH=$PATH:$HOME/.maestro/bin
+
+
+# Added by Antigravity CLI installer
+export PATH="$HOME/.local/bin:$PATH"

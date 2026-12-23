@@ -22,50 +22,53 @@ backup_conflict() {
     echo "Backed up: $target_path -> $backup_path"
 }
 
-OMARCHY_CONFLICT_PATHS=(
-    ".config/ghostty"
-    ".config/waybar"
-    ".config/walker"
-    ".config/mako"
-    ".config/alacritty"
-    ".config/kitty"
-)
+# Directories the repo owns outright. An existing one is moved aside whole, so
+# Omarchy's own files (e.g. its LazyVim config) don't get mixed into ours.
+OWNED_DIRS=(.config/nvim .config/ghostty .config/tmux)
 
-would_conflict_with_omarchy() {
-    local target_rel="$1"
-    local omarchy_path
-
-    for omarchy_path in "${OMARCHY_CONFLICT_PATHS[@]}"; do
-        if [ "$target_rel" = "$omarchy_path" ] || [[ "$target_rel" == "$omarchy_path"/* ]]; then
-            return 0
-        fi
-    done
-    return 1
+# True if $1 already resolves to $2, i.e. it is already stowed.
+is_linked() {
+    [ -e "$1" ] && [ "$(realpath "$1")" = "$(realpath "$2")" ]
 }
 
 backup_stow_conflicts() {
-    local package_dir source_path target_rel target_path
-    local -A backed_up=()
+    local package_dir source_path target_rel dir
 
     for package_dir in "$DOTFILES_DIR"/*/; do
-        [ -d "$package_dir" ] || continue
+        for dir in "${OWNED_DIRS[@]}"; do
+            if [ -d "$package_dir$dir" ] && ! is_linked "$HOME/$dir" "$package_dir$dir"; then
+                backup_conflict "$HOME/$dir"
+            fi
+        done
 
         while IFS= read -r -d '' source_path; do
             target_rel="${source_path#"$package_dir"}"
-            target_path="$HOME/$target_rel"
-
-            if ! would_conflict_with_omarchy "$target_rel"; then
-                continue
+            if ! is_linked "$HOME/$target_rel" "$source_path"; then
+                backup_conflict "$HOME/$target_rel"
             fi
-
-            if [ -e "$target_path" ] || [ -L "$target_path" ]; then
-                if [ -z "${backed_up["$target_path"]}" ]; then
-                    backup_conflict "$target_path"
-                    backed_up["$target_path"]=1
-                fi
-            fi
-        done < <(find "$package_dir" -mindepth 1 -print0)
+        done < <(find "$package_dir" \( -type f -o -type l \) -print0)
     done
+}
+
+# Omarchy rewrites some of its own files, so these are copied rather than linked.
+copy_omarchy_config() {
+    local source_path target_path
+
+    while IFS= read -r -d '' source_path; do
+        target_path="$HOME/.config/omarchy/${source_path#"$DOTFILES_DIR/.omarchy/"}"
+        if cmp -s "$source_path" "$target_path"; then
+            continue
+        fi
+        backup_conflict "$target_path"
+        mkdir -p "$(dirname "$target_path")"
+        cp -p "$source_path" "$target_path"
+    done < <(find "$DOTFILES_DIR/.omarchy" -type f -print0)
+
+    # Bar widget used by shell.json (third party).
+    local spaces="$HOME/.config/omarchy/plugins/tornikegomareli.spaces"
+    if [ ! -d "$spaces" ]; then
+        git clone https://github.com/tornikegomareli/omarchy-spaces "$spaces"
+    fi
 }
 
 # 1. Install required packages
@@ -77,13 +80,13 @@ PACKAGES=(
     hyprland
     tmux
     emacs
+    stow
+    git
+    python
+    claude-code
 )
 
-for pkg in "${PACKAGES[@]}"; do
-    if ! omarchy-pkg-installed "$pkg" &> /dev/null; then
-        omarchy-pkg-add "$pkg"
-    fi
-done
+omarchy-pkg-add "${PACKAGES[@]}"
 
 # 2. Install Nerd Font
 mkdir -p ~/.local/share/fonts
@@ -111,10 +114,10 @@ backup_stow_conflicts
 
 # 5. Link dotfiles via stow
 cd "$DOTFILES_DIR"
+mkdir -p "$HOME/.config" "$HOME/.local"
 stow --verbose --target="$HOME" --restow */
 
-# 6. For Hyprland: omarchy's hyprland.conf sources your custom.conf
-echo "" >> "$HOME/.config/hypr/hyprland.conf"
-echo "source = ~/.config/hypr/hyprland.custom.conf" >> "$HOME/.config/hypr/hyprland.conf"
+# 6. Omarchy bar, hooks and bar plugin
+copy_omarchy_config
 
 echo "Done! Restart Hyprland."

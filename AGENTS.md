@@ -42,3 +42,20 @@ So when Neovim errors mention paths under `~/.config/nvim/...`, the correspondin
 
 - Avoid editing generated plugin contents under `~/.local/share/nvim/` unless the task is specifically about installed plugin state.
 - For config fixes, prefer changing the tracked source file in this repo first.
+
+## Setting Up Another Machine
+
+For a new Omarchy machine (e.g. the laptop):
+
+1. Clone this repo to `~/code/.dotfiles` (or `git pull`).
+2. Run `./install.sh`. Files it would replace are renamed to `*.old`.
+3. If zsh is not the login shell: `chsh -s /bin/zsh`.
+4. Restart Hyprland.
+
+- `packages.txt` lists what is installed on the desktop. It is a reference, not
+  auto-installed: install what is asked for with `omarchy-pkg-add` (AUR:
+  `omarchy-pkg-aur-add`).
+- `.omarchy/` holds copies of `~/.config/omarchy/` files. After changing the bar
+  or hooks on a machine, copy them back here to sync them.
+- `monitors.lua` pins the monitor only on desktops.
+- `drover` is optional; tmux loads its config only if present.

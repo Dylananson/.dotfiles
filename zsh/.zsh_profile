@@ -62,7 +62,7 @@ export NVM_DIR="$([ -z "${XDG_CONFIG_HOME-}" ] && printf %s "${HOME}/.nvm" || pr
 export DOTNET_ROOT=$HOME/.dotnet
 export PATH=$PATH:$HOME/.dotnet
 
-export GPR_TOKEN="$(cat ~/.gprToken)"
+[ -f ~/.gprToken ] && export GPR_TOKEN="$(cat ~/.gprToken)"
 export TERM=xterm-256color
 
 
@@ -81,5 +81,9 @@ fi
 
 export ANDROID_SDK_ROOT="$HOME/Android/Sdk"
 export ANDROID_HOME="$ANDROID_SDK_ROOT"
+# cmdline-tools resolve AVDs from $XDG_CONFIG_HOME/.android, but emulator 36.x still
+# looks in $ANDROID_AVD_HOME/$ANDROID_SDK_HOME/avd/$HOME/.android/avd. Without this,
+# `emulator -avd` cannot find AVDs created by avdmanager.
+export ANDROID_AVD_HOME="$HOME/.config/.android/avd"
 export PATH="$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$PATH"
 

@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Pick a worktree of the current repository from a tmux popup."""
+import os
+from pathlib import Path
+import re
+import subprocess as sp
+import sys
+
+def tmux(*args):
+    return sp.check_output(['tmux', *args], text=True).rstrip('\n')
+
+def trees(root):
+    result = sp.run(['git', '-C', root, 'worktree', 'list', '--porcelain', '-z'],
+                    stdout=sp.PIPE, stderr=sp.DEVNULL)
+    for entry in os.fsdecode(result.stdout).split('\0\0'):
+        fields = dict(line.partition(' ')[::2] for line in entry.split('\0'))
+        if 'worktree' in fields and 'bare' not in fields:
+            path = Path(fields['worktree']).resolve()
+            if path.is_dir() and (path / '.git').exists() and 'prunable' not in fields:
+                yield path, fields.get('branch', fields.get('HEAD', '')[:10]).removeprefix('refs/heads/')
+
+def main(client, session_root):
+    rows, actions, sessions, names = [], [], {}, set()
+    home = Path.home()
+    def add(kind, label, path, target=None, name=None):
+        display = str(path).replace(str(home) + '/', '~/', 1)
+        rows.append(f'{len(rows)}\t{kind:<10} {label:<32}  {display}')
+        actions.append((target, path, name))
+
+    for row in tmux('list-sessions', '-F', '#{session_id}\t#{session_name}\t#{session_path}').splitlines():
+        sid, name, directory = row.split('\t', 2)
+        path = Path(directory).resolve()
+        sessions.setdefault(path, sid)
+        names.add(name)
+
+    worktrees = dict(trees(Path.cwd()))
+    for path, branch in worktrees.items():
+        add('tree' if path in sessions else '+ tree', branch, path, sessions.get(path), branch)
+
+    if not rows:
+        tmux('display-message', '-c', client, 'No Git worktrees in the current directory')
+        return
+
+    pick = sp.run(['fzf', '--read0', '--delimiter=\t', '--with-nth=2..', '--layout=reverse',
+                   '--no-multi', '--no-sort', '--prompt=Switch > ',
+                   '--header=Enter switch   + create session   Esc cancel'],
+                  input='\0'.join(rows), text=True, stdout=sp.PIPE)
+    if pick.returncode in (1, 130):
+        return
+    pick.check_returncode()
+    target, path, branch = actions[int(pick.stdout.split('\t', 1)[0])]
+    if not target:
+        base = re.sub(r'[^\w-]', '_', path.name) or 'project'
+        if branch and base in names:
+            base += '-' + re.sub(r'[^\w-]', '_', branch)
+        name = base
+        i = 2
+        while name in names:
+            name = f'{base}-{i}'
+            i += 1
+        target = tmux('new-session', '-dP', '-F', '#{session_id}', '-s', name, '-c', str(path))
+    tmux('switch-client', '-c', client, '-t', target)
+
+if __name__ == '__main__':
+    try:
+        main(*sys.argv[1:])
+    except (OSError, sp.CalledProcessError, ValueError) as error:
+        input(f'{error}\nPress Enter to close')
+        sys.exit(1)
